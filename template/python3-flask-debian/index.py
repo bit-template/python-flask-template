@@ -27,15 +27,27 @@ def fix_transfer_encoding():
 @app.route("/", defaults={"path": ""}, methods=["POST", "GET"])
 @app.route("/<path:path>", methods=["POST", "GET"])
 def main_route(path):
-    raw_body = os.getenv("RAW_BODY", "false")
+    # Environment flag to decide text vs bytes
+    raw_body_flag = os.getenv("RAW_BODY", "false")
 
-    as_text = True
+    as_text = not is_true(raw_body_flag)
 
-    if is_true(raw_body):
-        as_text = False
-    
-    ret = handler.handle(request.get_data(as_text=as_text))
-    return ret
+    # Try parsing JSON first
+    body = request.get_json(silent=True)
+
+    # Fallback to raw data if not JSON
+    if body is None:
+        body = request.get_data(as_text=as_text)
+
+    # Dynamic handling
+    if isinstance(body, dict):
+        response_data = handler.handle(**body)
+    elif isinstance(body, list):
+        response_data = handler.handle(*body)
+    else:
+        response_data = handler.handle(body)
+
+    return response_data
 
 if __name__ == '__main__':
     serve(app, host='0.0.0.0', port=5000)
